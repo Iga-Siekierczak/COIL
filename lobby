@@ -1,1 +1,109 @@
-print('XD')
+import pygame
+import sys
+
+# Inicjalizacja Pygame
+pygame.init()
+
+# Ustawienia okna
+WIDTH, HEIGHT = 800, 600
+screen = pygame.display.set_mode((WIDTH, HEIGHT))
+pygame.display.set_caption("Ekran Lobby")
+
+# Definicje kolorów
+WHITE = (255, 255, 255)
+BLACK = (0, 0, 0)
+DARK_GRAY = (40, 40, 40)
+BUTTON_COLOR = (70, 130, 180)      # Stalowy niebieski
+BUTTON_HOVER = (100, 149, 237)     # Jasny niebieski
+
+# Czcionki (używamy domyślnej czcionki systemowej)
+title_font = pygame.font.SysFont("Arial", 64, bold=True)
+button_font = pygame.font.SysFont("Arial", 32)
+
+class Button:
+    def __init__(self, text, x, y, width, height, action=None):
+        self.text = text
+        self.rect = pygame.Rect(x, y, width, height)
+        self.action = action
+        self.is_hovered = False
+
+    def draw(self, surface):
+        # Sprawdzanie, czy myszka jest nad przyciskiem
+        mouse_pos = pygame.mouse.get_pos()
+        self.is_hovered = self.rect.collidepoint(mouse_pos)
+
+        # Zmiana koloru po najechaniu
+        color = BUTTON_HOVER if self.is_hovered else BUTTON_COLOR
+
+        # Rysowanie tła przycisku z zaokrąglonymi rogami
+        pygame.draw.rect(surface, color, self.rect, border_radius=10)
+        
+        # Rysowanie białej obramówki
+        pygame.draw.rect(surface, WHITE, self.rect, 2, border_radius=10)
+
+        # Rysowanie tekstu
+        text_surface = button_font.render(self.text, True, WHITE)
+        text_rect = text_surface.get_rect(center=self.rect.center)
+        surface.blit(text_surface, text_rect)
+
+    def handle_event(self, event):
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            if self.is_hovered and self.action:
+                self.action()
+
+# Funkcje akcji dla przycisków
+def start_game():
+    print("Rozpoczynanie gry...")
+    # Tutaj możesz dodać kod ładujący właściwą grę (np. zmianę stanu gry)
+
+def open_settings():
+    print("Otwieranie ustawień...")
+
+def quit_game():
+    print("Wychodzenie z gry...")
+    pygame.quit()
+    sys.exit()
+
+def main_lobby():
+    # Tworzenie przycisków (wyśrodkowane)
+    btn_width, btn_height = 250, 60
+    center_x = WIDTH // 2 - btn_width // 2
+
+    play_button = Button("Graj", center_x, 250, btn_width, btn_height, start_game)
+    settings_button = Button("Ustawienia", center_x, 330, btn_width, btn_height, open_settings)
+    quit_button = Button("Wyjście", center_x, 410, btn_width, btn_height, quit_game)
+
+    buttons = [play_button, settings_button, quit_button]
+
+    clock = pygame.time.Clock()
+    
+    running = True
+    while running:
+        # 1. Obsługa zdarzeń
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                quit_game()
+            
+            for button in buttons:
+                button.handle_event(event)
+
+        # 2. Rysowanie tła
+        screen.fill(DARK_GRAY)
+
+        # 3. Rysowanie tytułu
+        title_text = title_font.render("MOJA SUPER GRA", True, WHITE)
+        title_rect = title_text.get_rect(center=(WIDTH // 2, 120))
+        screen.blit(title_text, title_rect)
+
+        # 4. Rysowanie przycisków
+        for button in buttons:
+            button.draw(screen)
+
+        # 5. Aktualizacja ekranu
+        pygame.display.flip()
+        
+        # Ograniczenie do 60 klatek na sekundę
+        clock.tick(60)
+
+if __name__ == "__main__":
+    main_lobby()
