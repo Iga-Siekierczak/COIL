@@ -1,0 +1,67 @@
+from enum import Enum
+from typing import List, Tuple
+
+class Direction(Enum):
+    UP = (0, -1)
+    DOWN = (0, 1)
+    LEFT = (-1, 0)
+    RIGHT = (1, 0)
+
+class Snake:
+    def __init__(self, start_pos: Tuple[int, int] = (10, 10), initial_length: int = 3):
+        """
+        Inicjalizuje węża.
+        Głowa znajduje się na indeksie 0 listy `body`.
+        """
+        self.direction = Direction.RIGHT
+        self.next_direction = Direction.RIGHT
+        self.grow_pending = False
+        
+        # Tworzenie ciała węża (od głowy w lewo)
+        x, y = start_pos
+        self.body: List[Tuple[int, int]] = [
+            (x - i, y) for i in range(initial_length)
+        ]
+
+    @property
+    def head(self) -> Tuple[int, int]:
+        """Zwraca aktualną pozycję głowy węża."""
+        return self.body[0]
+
+    def change_direction(self, new_direction: Direction) -> None:
+        """
+        Zmienia kierunek ruchu, blokując natychmiastowe zawrócenie o 180 stopni.
+        Używa `next_direction`, aby uniknąć błędu przy zbyt szybkim wciśnięciu dwóch klawiszy w jednej klatce.
+        """
+        opposite_directions = {
+            Direction.UP: Direction.DOWN,
+            Direction.DOWN: Direction.UP,
+            Direction.LEFT: Direction.RIGHT,
+            Direction.RIGHT: Direction.LEFT,
+        }
+        
+        if new_direction != opposite_directions.get(self.direction):
+            self.next_direction = new_direction
+
+    def move(self) -> None:
+        """Przesuwa węża o jedno pole w aktualnym kierunku."""
+        self.direction = self.next_direction
+        dx, dy = self.direction.value
+        head_x, head_y = self.head
+        
+        new_head = (head_x + dx, head_y + dy)
+        self.body.insert(0, new_head)
+        
+        # Jeśli wąż nie zjadł jedzenia, usuwamy ostatni segment ogona
+        if not self.grow_pending:
+            self.body.pop()
+        else:
+            self.grow_pending = False
+
+    def grow(self) -> None:
+        """Sygnalizuje, że w następnym ruchu wąż ma się wydłużyć."""
+        self.grow_pending = True
+
+    def check_self_collision(self) -> bool:
+        """Sprawdza, czy głowa uderzyła w resztę ciała."""
+        return self.head in self.body[1:]
