@@ -1,109 +1,226 @@
 import pygame
 import sys
+import math
+import random
 
-# Inicjalizacja Pygame
-pygame.init()
-
-# Ustawienia okna
+# --- CONFIGURATION ---
 WIDTH, HEIGHT = 800, 600
-screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("Ekran Lobby")
+FPS = 60
 
-# Definicje kolorów
-WHITE = (255, 255, 255)
-BLACK = (0, 0, 0)
-DARK_GRAY = (40, 40, 40)
-BUTTON_COLOR = (70, 130, 180)      # Stalowy niebieski
-BUTTON_HOVER = (100, 149, 237)     # Jasny niebieski
+# Color palette: "Cosy Indie" (warm, forest & cream tones)
+BG_COLOR = (36, 42, 36)          # Deep dark sage green
+CARD_COLOR = (48, 56, 48)        # Slightly lighter card surface
+TEXT_CREAM = (245, 238, 220)     # Warm cream (primary text)
+TEXT_MUTED = (176, 173, 158)     # Muted beige (subtitles & hints)
+ACCENT_SAGE = (138, 177, 125)    # Sage green (selected button)
+ACCENT_HONEY = (233, 196, 106)   # Warm honey (title & highlights)
+ACCENT_CORAL = (224, 122, 95)    # Soft coral (Start button)
+BUTTON_IDLE = (62, 72, 62)       # Idle button background
+BUTTON_HOVER = (78, 90, 78)      # Hovered button background
 
-# Czcionki (używamy domyślnej czcionki systemowej)
-title_font = pygame.font.SysFont("Arial", 64, bold=True)
-button_font = pygame.font.SysFont("Arial", 32)
+# Difficulty presets: Name, description, and game loop speed (FPS)
+DIFFICULTIES = [
+    {"name": "Easy",   "desc": "Chill & relaxed pace",     "speed": 8},
+    {"name": "Medium", "desc": "Classic balanced rhythm",  "speed": 13},
+    {"name": "Hard",   "desc": "Fast reflexes required",   "speed": 20},
+]
 
-class Button:
-    def __init__(self, text, x, y, width, height, action=None):
-        self.text = text
-        self.rect = pygame.Rect(x, y, width, height)
-        self.action = action
-        self.is_hovered = False
+
+class Firefly:
+    """Gentle floating light particles in the background for a cosy atmosphere."""
+    def __init__(self):
+        self.x = random.uniform(0, WIDTH)
+        self.y = random.uniform(0, HEIGHT)
+        self.radius = random.uniform(1.5, 3.5)
+        self.speed_y = random.uniform(-0.3, -0.1)
+        self.phase = random.uniform(0, math.pi * 2)
+
+    def update(self):
+        self.y += self.speed_y
+        self.x += math.sin(pygame.time.get_ticks() * 0.001 + self.phase) * 0.2
+        if self.y < -10:
+            self.y = HEIGHT + 10
+            self.x = random.uniform(0, WIDTH)
 
     def draw(self, surface):
-        # Sprawdzanie, czy myszka jest nad przyciskiem
+        alpha = int(100 + 80 * math.sin(pygame.time.get_ticks() * 0.002 + self.phase))
+        glow = pygame.Surface((int(self.radius * 4), int(self.radius * 4)), pygame.SRCALPHA)
+        pygame.draw.circle(
+            glow,
+            (*ACCENT_HONEY, max(20, min(255, alpha))),
+            (int(self.radius * 2), int(self.radius * 2)),
+            int(self.radius)
+        )
+        surface.blit(glow, (self.x - self.radius * 2, self.y - self.radius * 2))
+
+
+def draw_rounded_rect(surface, color, rect, radius=14, border_color=None, border_width=0):
+    """Helper function to draw a rounded rectangle with an optional border."""
+    pygame.draw.rect(surface, color, rect, border_radius=radius)
+    if border_color and border_width > 0:
+        pygame.draw.rect(surface, border_color, rect, width=border_width, border_radius=radius)
+
+
+def draw_cosy_snake_art(surface, center_x, y):
+    """Draws a small, cute animated snake below the game title."""
+    t = pygame.time.get_ticks() * 0.004
+    segments = 7
+    for i in range(segments - 1, -1, -1):
+        offset_x = (i - segments / 2) * 18
+        offset_y = math.sin(t + i * 0.6) * 4
+        pos = (int(center_x - offset_x), int(y + offset_y))
+        radius = 11 if i == 0 else max(6, 10 - i * 0.5)
+        color = ACCENT_SAGE if i % 2 == 0 else (118, 158, 106)
+        pygame.draw.circle(surface, color, pos, int(radius))
+
+        # Eyes on the snake's head (i == 0)
+        if i == 0:
+            pygame.draw.circle(surface, BG_COLOR, (pos[0] + 4, pos[1] - 3), 2)
+            pygame.draw.circle(surface, BG_COLOR, (pos[0] + 4, pos[1] + 3), 2)
+
+
+def run_lobby(screen, clock):
+    """Displays the main lobby menu and returns the selected difficulty dictionary."""
+    # Fonts (using safe system font stacks with fallbacks)
+    font_title = pygame.font.SysFont("georgia, palatino, serif", 58, bold=True)
+    font_subtitle = pygame.font.SysFont("verdana, sans-serif", 16)
+    font_btn = pygame.font.SysFont("verdana, sans-serif", 22, bold=True)
+    font_desc = pygame.font.SysFont("verdana, sans-serif", 14)
+    font_hint = pygame.font.SysFont("verdana, sans-serif", 13)
+
+    selected_idx = 1  # Default selection: Medium
+    fireflies = [Firefly() for _ in range(25)]
+
+    # Calculate rectangles for difficulty buttons
+    diff_rects = []
+    btn_width, btn_height = 170, 85
+    gap = 20
+    total_w = len(DIFFICULTIES) * btn_width + (len(DIFFICULTIES) - 1) * gap
+    start_x = (WIDTH - total_w) // 2
+
+    for i in range(len(DIFFICULTIES)):
+        rect = pygame.Rect(start_x + i * (btn_width + gap), 290, btn_width, btn_height)
+        diff_rects.append(rect)
+
+    # Start Game button rectangle
+    start_rect = pygame.Rect((WIDTH - 240) // 2, 435, 240, 60)
+
+    while True:
         mouse_pos = pygame.mouse.get_pos()
-        self.is_hovered = self.rect.collidepoint(mouse_pos)
 
-        # Zmiana koloru po najechaniu
-        color = BUTTON_HOVER if self.is_hovered else BUTTON_COLOR
-
-        # Rysowanie tła przycisku z zaokrąglonymi rogami
-        pygame.draw.rect(surface, color, self.rect, border_radius=10)
-        
-        # Rysowanie białej obramówki
-        pygame.draw.rect(surface, WHITE, self.rect, 2, border_radius=10)
-
-        # Rysowanie tekstu
-        text_surface = button_font.render(self.text, True, WHITE)
-        text_rect = text_surface.get_rect(center=self.rect.center)
-        surface.blit(text_surface, text_rect)
-
-    def handle_event(self, event):
-        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-            if self.is_hovered and self.action:
-                self.action()
-
-# Funkcje akcji dla przycisków
-def start_game():
-    print("Rozpoczynanie gry...")
-    # Tutaj możesz dodać kod ładujący właściwą grę (np. zmianę stanu gry)
-
-def open_settings():
-    print("Otwieranie ustawień...")
-
-def quit_game():
-    print("Wychodzenie z gry...")
-    pygame.quit()
-    sys.exit()
-
-def main_lobby():
-    # Tworzenie przycisków (wyśrodkowane)
-    btn_width, btn_height = 250, 60
-    center_x = WIDTH // 2 - btn_width // 2
-
-    play_button = Button("Graj", center_x, 250, btn_width, btn_height, start_game)
-    settings_button = Button("Ustawienia", center_x, 330, btn_width, btn_height, open_settings)
-    quit_button = Button("Wyjście", center_x, 410, btn_width, btn_height, quit_game)
-
-    buttons = [play_button, settings_button, quit_button]
-
-    clock = pygame.time.Clock()
-    
-    running = True
-    while running:
-        # 1. Obsługa zdarzeń
+        # --- EVENT HANDLING ---
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
-                quit_game()
-            
-            for button in buttons:
-                button.handle_event(event)
+                pygame.quit()
+                sys.exit()
 
-        # 2. Rysowanie tła
-        screen.fill(DARK_GRAY)
+            if event.type == pygame.KEYDOWN:
+                if event.key in (pygame.K_LEFT, pygame.K_a):
+                    selected_idx = (selected_idx - 1) % len(DIFFICULTIES)
+                elif event.key in (pygame.K_RIGHT, pygame.K_d):
+                    selected_idx = (selected_idx + 1) % len(DIFFICULTIES)
+                elif event.key in (pygame.K_RETURN, pygame.K_SPACE):
+                    return DIFFICULTIES[selected_idx]
 
-        # 3. Rysowanie tytułu
-        title_text = title_font.render("MOJA SUPER GRA", True, WHITE)
-        title_rect = title_text.get_rect(center=(WIDTH // 2, 120))
-        screen.blit(title_text, title_rect)
+            if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                for i, rect in enumerate(diff_rects):
+                    if rect.collidepoint(mouse_pos):
+                        selected_idx = i
+                if start_rect.collidepoint(mouse_pos):
+                    return DIFFICULTIES[selected_idx]
 
-        # 4. Rysowanie przycisków
-        for button in buttons:
-            button.draw(screen)
+        # --- RENDERING ---
+        screen.fill(BG_COLOR)
 
-        # 5. Aktualizacja ekranu
+        # Background fireflies
+        for f in fireflies:
+            f.update()
+            f.draw(screen)
+
+        # Main lobby card container
+        card_rect = pygame.Rect(65, 45, WIDTH - 130, HEIGHT - 90)
+        draw_rounded_rect(screen, CARD_COLOR, card_rect, radius=24, border_color=(68, 78, 68), border_width=2)
+
+        # Title and subtitle
+        title_surf = font_title.render("Cozy Snake", True, ACCENT_HONEY)
+        screen.blit(title_surf, title_surf.get_rect(center=(WIDTH // 2, 115)))
+
+        sub_surf = font_subtitle.render("A quiet garden adventure", True, TEXT_MUTED)
+        screen.blit(sub_surf, sub_surf.get_rect(center=(WIDTH // 2, 160)))
+
+        # Animated snake mascot
+        draw_cosy_snake_art(screen, WIDTH // 2, 205)
+
+        # Difficulty section header
+        choose_surf = font_desc.render("SELECT DIFFICULTY", True, TEXT_MUTED)
+        screen.blit(choose_surf, choose_surf.get_rect(center=(WIDTH // 2, 262)))
+
+        # Difficulty buttons
+        for i, diff in enumerate(DIFFICULTIES):
+            rect = diff_rects[i]
+            is_selected = (i == selected_idx)
+            is_hovered = rect.collidepoint(mouse_pos)
+
+            if is_selected:
+                bg = ACCENT_SAGE
+                border = TEXT_CREAM
+                title_col = BG_COLOR
+                desc_col = (30, 38, 30)
+            elif is_hovered:
+                bg = BUTTON_HOVER
+                border = ACCENT_SAGE
+                title_col = TEXT_CREAM
+                desc_col = TEXT_MUTED
+            else:
+                bg = BUTTON_IDLE
+                border = (75, 86, 75)
+                title_col = TEXT_CREAM
+                desc_col = TEXT_MUTED
+
+            draw_rounded_rect(screen, bg, rect, radius=16, border_color=border, border_width=2)
+
+            name_surf = font_btn.render(diff["name"], True, title_col)
+            screen.blit(name_surf, name_surf.get_rect(center=(rect.centerx, rect.centery - 12)))
+
+            # Short tag below difficulty name
+            short_desc = "Chill pace" if i == 0 else ("Balanced" if i == 1 else "Fast pace")
+            d_surf = font_desc.render(short_desc, True, desc_col)
+            screen.blit(d_surf, d_surf.get_rect(center=(rect.centerx, rect.centery + 18)))
+
+        # Full description of the currently selected difficulty
+        active_desc = font_desc.render(DIFFICULTIES[selected_idx]["desc"], True, ACCENT_HONEY)
+        screen.blit(active_desc, active_desc.get_rect(center=(WIDTH // 2, 400)))
+
+        # Start Game button
+        play_hover = start_rect.collidepoint(mouse_pos)
+        play_color = (238, 138, 110) if play_hover else ACCENT_CORAL
+        draw_rounded_rect(screen, play_color, start_rect, radius=20, border_color=TEXT_CREAM, border_width=2)
+
+        play_surf = font_btn.render("START GAME", True, BG_COLOR)
+        screen.blit(play_surf, play_surf.get_rect(center=start_rect.center))
+
+        # Controls hint at the bottom
+        hint_surf = font_hint.render("Use Arrow Keys / Mouse to choose  •  Enter to start", True, TEXT_MUTED)
+        screen.blit(hint_surf, hint_surf.get_rect(center=(WIDTH // 2, 522)))
+
         pygame.display.flip()
-        
-        # Ograniczenie do 60 klatek na sekundę
-        clock.tick(60)
+        clock.tick(FPS)
+
+
+def start_game(difficulty):
+    """Placeholder for the main gameplay loop."""
+    print(f"Starting game! Difficulty: {difficulty['name']}, Snake speed: {difficulty['speed']} FPS")
+
+
+def main():
+    pygame.init()
+    screen = pygame.display.set_mode((WIDTH, HEIGHT))
+    pygame.display.set_caption("Cozy Snake")
+    clock = pygame.time.Clock()
+
+    chosen_difficulty = run_lobby(screen, clock)
+    start_game(chosen_difficulty)
+
 
 if __name__ == "__main__":
-    main_lobby()
+    main()
