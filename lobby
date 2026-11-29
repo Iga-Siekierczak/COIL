@@ -2,6 +2,7 @@ import pygame
 import sys
 import math
 import random
+from game import run_game
 
 # --- CONFIGURATION ---
 WIDTH, HEIGHT = 800, 600
@@ -218,8 +219,9 @@ def main():
     pygame.display.set_caption("Cozy Snake")
     clock = pygame.time.Clock()
 
-    chosen_difficulty = run_lobby(screen, clock)
-    start_game(chosen_difficulty)
+    while True:
+        chosen_difficulty = run_lobby(screen, clock)
+        run_game(screen, clock, chosen_difficulty)
 
 
 if __name__ == "__main__":
