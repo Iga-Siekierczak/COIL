@@ -6,7 +6,7 @@ import io
 import wave
 import array
 import threading
-from game import run_game
+from game import run_game, load_high_scores
 
 # --- CONFIGURATION ---
 WIDTH, HEIGHT = 800, 600
@@ -25,9 +25,9 @@ BUTTON_HOVER = (78, 90, 78)      # Hovered button background
 
 # Difficulty presets: Name, description, and game loop speed (FPS)
 DIFFICULTIES = [
-    {"name": "Easy",   "desc": "Chill & relaxed pace",     "speed": 8},
-    {"name": "Medium", "desc": "Classic balanced rhythm",  "speed": 13},
-    {"name": "Hard",   "desc": "Fast reflexes required",   "speed": 20},
+    {"name": "Easy",   "desc": "Chill & relaxed pace  •  Open garden",       "speed": 8},
+    {"name": "Medium", "desc": "Balanced rhythm  •  Some garden stones",     "speed": 13},
+    {"name": "Hard",   "desc": "Fast reflexes  •  Dense garden obstacles",   "speed": 20},
 ]
 
 
@@ -307,38 +307,124 @@ def draw_music_button(surface, rect, is_playing, is_hovered, font):
     surface.blit(text_surf, text_rect)
 
 
+def draw_leaderboard(surface, rect, scores, font_header, font_row, font_tag):
+    """Draws the Top 5 high scores panel inside the lobby."""
+    draw_rounded_rect(surface, (40, 47, 40), rect, radius=18, border_color=(70, 82, 70), border_width=2)
+
+    # Header with small golden crown icon
+    header_surf = font_header.render("TOP 5 SCORES", True, ACCENT_HONEY)
+    header_y = rect.y + 24
+    total_header_w = 18 + 8 + header_surf.get_width()
+    start_hx = rect.centerx - total_header_w // 2
+
+    # Tiny cosy crown icon
+    cx, cy = start_hx + 2, header_y + 4
+    crown_pts = [
+        (cx, cy),
+        (cx, cy - 9),
+        (cx + 4, cy - 5),
+        (cx + 8, cy - 11),
+        (cx + 12, cy - 5),
+        (cx + 16, cy - 9),
+        (cx + 16, cy),
+    ]
+    pygame.draw.polygon(surface, ACCENT_HONEY, crown_pts)
+    screen_header_rect = header_surf.get_rect(midleft=(start_hx + 24, header_y))
+    surface.blit(header_surf, screen_header_rect)
+
+    # Subtle divider line
+    div_y = rect.y + 44
+    pygame.draw.line(surface, (64, 74, 64), (rect.x + 16, div_y), (rect.right - 16, div_y), 1)
+
+    rank_colors = [
+        ACCENT_HONEY,       # #1 Gold
+        (210, 214, 204),    # #2 Warm silver
+        (216, 152, 114),    # #3 Soft bronze
+        TEXT_MUTED,         # #4
+        TEXT_MUTED,         # #5
+    ]
+    mode_colors = {
+        "Easy": ACCENT_SAGE,
+        "Medium": ACCENT_HONEY,
+        "Hard": ACCENT_CORAL,
+    }
+
+    row_start_y = rect.y + 56
+    row_h = 36
+    row_gap = 6
+
+    for idx in range(5):
+        ry = row_start_y + idx * (row_h + row_gap)
+        row_rect = pygame.Rect(rect.x + 14, ry, rect.width - 28, row_h)
+
+        if idx < len(scores):
+            entry = scores[idx]
+            row_bg = (58, 66, 54) if idx == 0 else (48, 56, 48)
+            row_border = (92, 108, 86) if idx == 0 else (60, 70, 60)
+            draw_rounded_rect(surface, row_bg, row_rect, radius=10, border_color=row_border, border_width=1)
+
+            # Rank number
+            rank_surf = font_row.render(f"#{idx + 1}", True, rank_colors[idx])
+            surface.blit(rank_surf, rank_surf.get_rect(midleft=(row_rect.x + 12, row_rect.centery)))
+
+            # Score value
+            score_surf = font_row.render(f"{entry['score']} pts", True, TEXT_CREAM)
+            surface.blit(score_surf, score_surf.get_rect(midleft=(row_rect.x + 48, row_rect.centery)))
+
+            # Mode tag (right-aligned)
+            mode_name = entry.get("mode", "")
+            mode_col = mode_colors.get(mode_name, TEXT_MUTED)
+            tag_surf = font_tag.render(mode_name, True, mode_col)
+            surface.blit(tag_surf, tag_surf.get_rect(midright=(row_rect.right - 12, row_rect.centery)))
+        else:
+            draw_rounded_rect(surface, (44, 51, 44), row_rect, radius=10, border_color=(54, 62, 54), border_width=1)
+            rank_surf = font_row.render(f"#{idx + 1}", True, (112, 118, 108))
+            surface.blit(rank_surf, rank_surf.get_rect(midleft=(row_rect.x + 12, row_rect.centery)))
+            empty_surf = font_tag.render("—", True, (112, 118, 108))
+            surface.blit(empty_surf, empty_surf.get_rect(center=(row_rect.centerx + 10, row_rect.centery)))
+
+
 def run_lobby(screen, clock, music_player=None):
     """Displays the main lobby menu and returns the selected difficulty dictionary."""
     if music_player is None:
         music_player = CosyMusicPlayer()
 
     # Fonts (using safe system font stacks with fallbacks)
-    font_title = pygame.font.SysFont("georgia, palatino, serif", 58, bold=True)
-    font_subtitle = pygame.font.SysFont("verdana, sans-serif", 16)
-    font_btn = pygame.font.SysFont("verdana, sans-serif", 22, bold=True)
-    font_desc = pygame.font.SysFont("verdana, sans-serif", 14)
+    font_title = pygame.font.SysFont("georgia, palatino, serif", 54, bold=True)
+    font_subtitle = pygame.font.SysFont("verdana, sans-serif", 15)
+    font_btn = pygame.font.SysFont("verdana, sans-serif", 20, bold=True)
+    font_desc = pygame.font.SysFont("verdana, sans-serif", 13)
     font_hint = pygame.font.SysFont("verdana, sans-serif", 13)
     font_music = pygame.font.SysFont("verdana, sans-serif", 13, bold=True)
+    font_lb_head = pygame.font.SysFont("verdana, sans-serif", 13, bold=True)
+    font_lb_row = pygame.font.SysFont("verdana, sans-serif", 14, bold=True)
+    font_lb_tag = pygame.font.SysFont("verdana, sans-serif", 12)
 
     selected_idx = 1  # Default selection: Medium
     fireflies = [Firefly() for _ in range(25)]
+    high_scores = load_high_scores()
 
-    # Calculate rectangles for difficulty buttons
+    # Two-column layout inside the lobby card:
+    # Left column: difficulty selector + start button (x = 64..476, center = 270)
+    left_center_x = 270
     diff_rects = []
-    btn_width, btn_height = 170, 85
-    gap = 20
+    btn_width, btn_height = 128, 82
+    gap = 14
     total_w = len(DIFFICULTIES) * btn_width + (len(DIFFICULTIES) - 1) * gap
-    start_x = (WIDTH - total_w) // 2
+    start_x = left_center_x - total_w // 2
 
     for i in range(len(DIFFICULTIES)):
-        rect = pygame.Rect(start_x + i * (btn_width + gap), 290, btn_width, btn_height)
+        rect = pygame.Rect(start_x + i * (btn_width + gap), 258, btn_width, btn_height)
         diff_rects.append(rect)
 
     # Start Game button rectangle
-    start_rect = pygame.Rect((WIDTH - 240) // 2, 435, 240, 60)
+    start_rect = pygame.Rect(left_center_x - 125, 408, 250, 58)
+
+    # Right column: Top 5 leaderboard panel
+    leaderboard_rect = pygame.Rect(502, 218, 236, 268)
 
     # Music toggle button rectangle (top-right inside the lobby card)
-    music_rect = pygame.Rect(580, 62, 138, 36)
+    music_rect = pygame.Rect(602, 48, 138, 36)
 
     while True:
         mouse_pos = pygame.mouse.get_pos()
@@ -378,7 +464,7 @@ def run_lobby(screen, clock, music_player=None):
             f.draw(screen)
 
         # Main lobby card container
-        card_rect = pygame.Rect(65, 45, WIDTH - 130, HEIGHT - 90)
+        card_rect = pygame.Rect(36, 32, WIDTH - 72, HEIGHT - 64)
         draw_rounded_rect(screen, CARD_COLOR, card_rect, radius=24, border_color=(68, 78, 68), border_width=2)
 
         # Cosy music toggle button
@@ -392,17 +478,17 @@ def run_lobby(screen, clock, music_player=None):
 
         # Title and subtitle
         title_surf = font_title.render("Cozy Snake", True, ACCENT_HONEY)
-        screen.blit(title_surf, title_surf.get_rect(center=(WIDTH // 2, 115)))
+        screen.blit(title_surf, title_surf.get_rect(center=(WIDTH // 2, 90)))
 
         sub_surf = font_subtitle.render("A quiet garden adventure", True, TEXT_MUTED)
-        screen.blit(sub_surf, sub_surf.get_rect(center=(WIDTH // 2, 160)))
+        screen.blit(sub_surf, sub_surf.get_rect(center=(WIDTH // 2, 134)))
 
         # Animated snake mascot
-        draw_cosy_snake_art(screen, WIDTH // 2, 205)
+        draw_cosy_snake_art(screen, WIDTH // 2, 174)
 
-        # Difficulty section header
+        # Difficulty section header (left column)
         choose_surf = font_desc.render("SELECT DIFFICULTY", True, TEXT_MUTED)
-        screen.blit(choose_surf, choose_surf.get_rect(center=(WIDTH // 2, 262)))
+        screen.blit(choose_surf, choose_surf.get_rect(center=(left_center_x, 234)))
 
         # Difficulty buttons
         for i, diff in enumerate(DIFFICULTIES):
@@ -438,7 +524,7 @@ def run_lobby(screen, clock, music_player=None):
 
         # Full description of the currently selected difficulty
         active_desc = font_desc.render(DIFFICULTIES[selected_idx]["desc"], True, ACCENT_HONEY)
-        screen.blit(active_desc, active_desc.get_rect(center=(WIDTH // 2, 400)))
+        screen.blit(active_desc, active_desc.get_rect(center=(left_center_x, 368)))
 
         # Start Game button
         play_hover = start_rect.collidepoint(mouse_pos)
@@ -448,9 +534,12 @@ def run_lobby(screen, clock, music_player=None):
         play_surf = font_btn.render("START GAME", True, BG_COLOR)
         screen.blit(play_surf, play_surf.get_rect(center=start_rect.center))
 
+        # Top 5 Leaderboard panel (right column)
+        draw_leaderboard(screen, leaderboard_rect, high_scores, font_lb_head, font_lb_row, font_lb_tag)
+
         # Controls hint at the bottom
         hint_surf = font_hint.render("Arrows / Mouse to choose  •  Enter to start  •  M for music", True, TEXT_MUTED)
-        screen.blit(hint_surf, hint_surf.get_rect(center=(WIDTH // 2, 522)))
+        screen.blit(hint_surf, hint_surf.get_rect(center=(WIDTH // 2, 534)))
 
         pygame.display.flip()
         clock.tick(FPS)
