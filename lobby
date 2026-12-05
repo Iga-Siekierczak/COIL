@@ -2,6 +2,10 @@ import pygame
 import sys
 import math
 import random
+import io
+import wave
+import array
+import threading
 from game import run_game
 
 # --- CONFIGURATION ---
@@ -80,14 +84,241 @@ def draw_cosy_snake_art(surface, center_x, y):
             pygame.draw.circle(surface, BG_COLOR, (pos[0] + 4, pos[1] + 3), 2)
 
 
-def run_lobby(screen, clock):
+class CosyMusicPlayer:
+    """Synthesizes and loops a gentle, warm lo-fi felt-piano & kalimba track."""
+
+    SAMPLE_RATE = 22050
+    NOTE_FREQ = {
+        "D2": 73.42, "F2": 87.31, "G2": 98.00, "A2": 110.00, "Bb2": 116.54,
+        "C3": 130.81, "D3": 146.83, "E3": 164.81, "F3": 174.61, "G3": 196.00,
+        "A3": 220.00, "Bb3": 233.08, "C4": 261.63, "D4": 293.66, "E4": 329.63,
+        "F4": 349.23, "G4": 392.00, "A4": 440.00, "Bb4": 466.16, "C5": 523.25,
+        "D5": 587.33,
+    }
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._sound = None
+        self._channel = None
+        self._want_playing = False
+        self._available = self._ensure_mixer()
+        if self._available:
+            threading.Thread(target=self._prepare_track, daemon=True).start()
+
+    @staticmethod
+    def _ensure_mixer():
+        try:
+            if not pygame.mixer.get_init():
+                pygame.mixer.init(frequency=22050, size=-16, channels=2)
+            return True
+        except pygame.error:
+            return False
+
+    def _build_cosy_wav(self):
+        sr = self.SAMPLE_RATE
+        beat = 0.75
+        bar = beat * 4
+        num_bars = 8
+        total_samples = int(sr * bar * num_bars)
+
+        left = [0.0] * total_samples
+        right = [0.0] * total_samples
+
+        def add_note(start_s, freq, dur_s, amp, pan=0.0, decay=1.4, attack=0.02, warmth=0.22):
+            start_i = int(start_s * sr)
+            length = int(dur_s * sr)
+            w1 = 2.0 * math.pi * freq / sr
+            w2 = 2.0 * w1
+            c1, s1 = math.cos(w1), math.sin(w1)
+            c2, s2 = math.cos(w2), math.sin(w2)
+            y1, x1 = 0.0, 1.0
+            y2, x2 = 0.0, 1.0
+            env_decay = math.exp(-1.0 / (decay * sr))
+            att_samples = max(1, int(attack * sr))
+            att_inv = 1.0 / att_samples
+            h2_decay = math.exp(-1.0 / (decay * 0.45 * sr))
+            h2_amp = warmth
+            env = 1.0
+            l_gain = amp * (0.5 * (1.0 - pan))
+            r_gain = amp * (0.5 * (1.0 + pan))
+            for i in range(length):
+                idx = (start_i + i) % total_samples
+                nx1 = x1 * c1 - y1 * s1
+                y1 = x1 * s1 + y1 * c1
+                x1 = nx1
+                nx2 = x2 * c2 - y2 * s2
+                y2 = x2 * s2 + y2 * c2
+                x2 = nx2
+                a = env * (i * att_inv if i < att_samples else 1.0)
+                sample = a * (y1 + h2_amp * y2)
+                left[idx] += sample * l_gain
+                right[idx] += sample * r_gain
+                env *= env_decay
+                h2_amp *= h2_decay
+
+        # Warm 8-bar progression in F major (Fmaj7 - Dm9 - Bbmaj7 - C6/9 - Fmaj7 - Am7 - Gm7 - Cadd9)
+        chords = [
+            ("F2",  ["C3", "F3", "A3", "E4"]),
+            ("D2",  ["C3", "F3", "A3", "E4"]),
+            ("Bb2", ["D3", "F3", "A3", "D4"]),
+            ("C3",  ["E3", "G3", "A3", "D4"]),
+            ("F2",  ["C3", "F3", "A3", "E4"]),
+            ("A2",  ["C3", "E3", "G3", "C4"]),
+            ("G2",  ["D3", "F3", "Bb3", "D4"]),
+            ("C3",  ["E3", "G3", "C4", "D4"]),
+        ]
+
+        for bar_i, (bass, notes) in enumerate(chords):
+            t = bar_i * bar
+            add_note(t, self.NOTE_FREQ[bass], bar + 0.6, 0.24, pan=-0.08, decay=2.0, attack=0.06, warmth=0.25)
+            for k, n_name in enumerate(notes):
+                pan = -0.35 + k * 0.23
+                add_note(t + k * 0.09, self.NOTE_FREQ[n_name], bar + 0.5, 0.14, pan=pan, decay=1.7, attack=0.025, warmth=0.18)
+            add_note(t + beat * 2.5, self.NOTE_FREQ[notes[-1]], 1.6, 0.08, pan=0.25, decay=1.1, attack=0.02, warmth=0.15)
+
+        # Gentle pentatonic kalimba-style melody floating above the chords
+        melody = [
+            (0.5, "A4", 1.6), (2.0, "C5", 1.8), (3.5, "A4", 1.4),
+            (4.5, "G4", 1.4), (6.0, "F4", 2.0),
+            (8.5, "D4", 1.5), (10.0, "F4", 1.8), (11.0, "A4", 1.8),
+            (12.5, "G4", 2.0), (14.5, "E4", 1.8),
+            (16.5, "A4", 1.6), (18.0, "C5", 1.6), (19.0, "D5", 2.0),
+            (20.5, "C5", 1.8), (22.0, "G4", 2.0),
+            (24.5, "A4", 1.5), (26.0, "Bb4", 1.6), (27.0, "A4", 1.6),
+            (28.5, "G4", 2.0), (30.5, "E4", 2.0),
+        ]
+
+        for beat_pos, n_name, dur in melody:
+            add_note(beat_pos * beat, self.NOTE_FREQ[n_name], dur, 0.17, pan=0.12, decay=1.1, attack=0.015, warmth=0.22)
+
+        # Seamless 2-tap stereo ping-pong echo + gentle low-pass warmth
+        d1 = int(0.375 * sr)
+        d2 = int(0.75 * sr)
+        alpha = 0.28
+        lp_l, lp_r = 0.0, 0.0
+
+        # Warm up low-pass filter state on the tail for a click-free loop boundary
+        for i in range(total_samples - 64, total_samples):
+            i1 = (i - d1) % total_samples
+            i2 = (i - d2) % total_samples
+            wl = left[i] + 0.18 * right[i1] + 0.08 * left[i2]
+            wr = right[i] + 0.18 * left[i1] + 0.08 * right[i2]
+            lp_l += alpha * (wl - lp_l)
+            lp_r += alpha * (wr - lp_r)
+
+        pcm = array.array("h")
+        scale = 22000.0
+        for i in range(total_samples):
+            i1 = (i - d1) % total_samples
+            i2 = (i - d2) % total_samples
+            wl = left[i] + 0.18 * right[i1] + 0.08 * left[i2]
+            wr = right[i] + 0.18 * left[i1] + 0.08 * right[i2]
+            lp_l += alpha * (wl - lp_l)
+            lp_r += alpha * (wr - lp_r)
+            pcm.append(int(math.tanh(lp_l * 1.15) * scale))
+            pcm.append(int(math.tanh(lp_r * 1.15) * scale))
+
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as wf:
+            wf.setnchannels(2)
+            wf.setsampwidth(2)
+            wf.setframerate(sr)
+            wf.writeframes(pcm.tobytes())
+        buf.seek(0)
+        return buf
+
+    def _prepare_track(self):
+        try:
+            wav_buf = self._build_cosy_wav()
+            sound = pygame.mixer.Sound(file=wav_buf)
+            sound.set_volume(0.65)
+        except pygame.error:
+            with self._lock:
+                self._available = False
+            return
+
+        with self._lock:
+            self._sound = sound
+            if self._want_playing and self._channel is None:
+                self._channel = self._sound.play(loops=-1, fade_ms=600)
+
+    @property
+    def is_playing(self):
+        with self._lock:
+            return self._want_playing and self._available
+
+    def toggle(self):
+        with self._lock:
+            if not self._available:
+                return False
+            self._want_playing = not self._want_playing
+            if self._want_playing:
+                if self._sound is not None:
+                    self._channel = self._sound.play(loops=-1, fade_ms=600)
+            else:
+                if self._channel is not None:
+                    self._channel.fadeout(400)
+                    self._channel = None
+            return self._want_playing
+
+    def stop(self):
+        with self._lock:
+            self._want_playing = False
+            if self._channel is not None:
+                self._channel.stop()
+                self._channel = None
+
+
+def draw_music_button(surface, rect, is_playing, is_hovered, font):
+    """Draws a cosy pill-shaped music toggle button with a music note icon."""
+    if is_playing:
+        bg = (74, 92, 72) if is_hovered else (64, 80, 62)
+        border = ACCENT_SAGE
+        icon_col = ACCENT_HONEY
+        text_col = TEXT_CREAM
+        label = "Music: ON"
+    else:
+        bg = BUTTON_HOVER if is_hovered else BUTTON_IDLE
+        border = ACCENT_SAGE if is_hovered else (75, 86, 75)
+        icon_col = TEXT_CREAM if is_hovered else TEXT_MUTED
+        text_col = TEXT_CREAM if is_hovered else TEXT_MUTED
+        label = "Music: OFF"
+
+    draw_rounded_rect(surface, bg, rect, radius=18, border_color=border, border_width=2)
+
+    # Gentle bobbing animation on the music note when active
+    bob = int(round(math.sin(pygame.time.get_ticks() * 0.005) * 1.5)) if is_playing else 0
+    ix = rect.x + 19
+    iy = rect.centery + bob
+
+    # Double eighth-note icon
+    pygame.draw.circle(surface, icon_col, (ix, iy + 5), 3)
+    pygame.draw.circle(surface, icon_col, (ix + 9, iy + 3), 3)
+    pygame.draw.line(surface, icon_col, (ix + 2, iy + 4), (ix + 2, iy - 6), 2)
+    pygame.draw.line(surface, icon_col, (ix + 11, iy + 2), (ix + 11, iy - 8), 2)
+    pygame.draw.line(surface, icon_col, (ix + 2, iy - 6), (ix + 11, iy - 8), 2)
+
+    # Subtle mute slash when music is off
+    if not is_playing:
+        pygame.draw.line(surface, ACCENT_CORAL, (ix - 4, iy - 7), (ix + 13, iy + 8), 2)
+
+    text_surf = font.render(label, True, text_col)
+    text_rect = text_surf.get_rect(midleft=(rect.x + 42, rect.centery))
+    surface.blit(text_surf, text_rect)
+
+
+def run_lobby(screen, clock, music_player=None):
     """Displays the main lobby menu and returns the selected difficulty dictionary."""
+    if music_player is None:
+        music_player = CosyMusicPlayer()
+
     # Fonts (using safe system font stacks with fallbacks)
     font_title = pygame.font.SysFont("georgia, palatino, serif", 58, bold=True)
     font_subtitle = pygame.font.SysFont("verdana, sans-serif", 16)
     font_btn = pygame.font.SysFont("verdana, sans-serif", 22, bold=True)
     font_desc = pygame.font.SysFont("verdana, sans-serif", 14)
     font_hint = pygame.font.SysFont("verdana, sans-serif", 13)
+    font_music = pygame.font.SysFont("verdana, sans-serif", 13, bold=True)
 
     selected_idx = 1  # Default selection: Medium
     fireflies = [Firefly() for _ in range(25)]
@@ -106,12 +337,16 @@ def run_lobby(screen, clock):
     # Start Game button rectangle
     start_rect = pygame.Rect((WIDTH - 240) // 2, 435, 240, 60)
 
+    # Music toggle button rectangle (top-right inside the lobby card)
+    music_rect = pygame.Rect(580, 62, 138, 36)
+
     while True:
         mouse_pos = pygame.mouse.get_pos()
 
         # --- EVENT HANDLING ---
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
+                music_player.stop()
                 pygame.quit()
                 sys.exit()
 
@@ -120,10 +355,14 @@ def run_lobby(screen, clock):
                     selected_idx = (selected_idx - 1) % len(DIFFICULTIES)
                 elif event.key in (pygame.K_RIGHT, pygame.K_d):
                     selected_idx = (selected_idx + 1) % len(DIFFICULTIES)
+                elif event.key == pygame.K_m:
+                    music_player.toggle()
                 elif event.key in (pygame.K_RETURN, pygame.K_SPACE):
                     return DIFFICULTIES[selected_idx]
 
             if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                if music_rect.collidepoint(mouse_pos):
+                    music_player.toggle()
                 for i, rect in enumerate(diff_rects):
                     if rect.collidepoint(mouse_pos):
                         selected_idx = i
@@ -141,6 +380,15 @@ def run_lobby(screen, clock):
         # Main lobby card container
         card_rect = pygame.Rect(65, 45, WIDTH - 130, HEIGHT - 90)
         draw_rounded_rect(screen, CARD_COLOR, card_rect, radius=24, border_color=(68, 78, 68), border_width=2)
+
+        # Cosy music toggle button
+        draw_music_button(
+            screen,
+            music_rect,
+            music_player.is_playing,
+            music_rect.collidepoint(mouse_pos),
+            font_music,
+        )
 
         # Title and subtitle
         title_surf = font_title.render("Cozy Snake", True, ACCENT_HONEY)
@@ -201,7 +449,7 @@ def run_lobby(screen, clock):
         screen.blit(play_surf, play_surf.get_rect(center=start_rect.center))
 
         # Controls hint at the bottom
-        hint_surf = font_hint.render("Use Arrow Keys / Mouse to choose  •  Enter to start", True, TEXT_MUTED)
+        hint_surf = font_hint.render("Arrows / Mouse to choose  •  Enter to start  •  M for music", True, TEXT_MUTED)
         screen.blit(hint_surf, hint_surf.get_rect(center=(WIDTH // 2, 522)))
 
         pygame.display.flip()
@@ -218,9 +466,10 @@ def main():
     screen = pygame.display.set_mode((WIDTH, HEIGHT))
     pygame.display.set_caption("Cozy Snake")
     clock = pygame.time.Clock()
+    music_player = CosyMusicPlayer()
 
     while True:
-        chosen_difficulty = run_lobby(screen, clock)
+        chosen_difficulty = run_lobby(screen, clock, music_player)
         run_game(screen, clock, chosen_difficulty)
 
 
