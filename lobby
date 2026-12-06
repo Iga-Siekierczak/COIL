@@ -7,6 +7,17 @@ import wave
 import array
 import threading
 from game import run_game, load_high_scores
+from design import (
+    BG_COLOR,
+    CARD_COLOR,
+    TEXT_CREAM,
+    TEXT_MUTED,
+    ACCENT_SAGE,
+    ACCENT_HONEY,
+    ACCENT_CORAL,
+    BUTTON_IDLE,
+    BUTTON_HOVER
+)
 
 # --- CONFIGURATION ---
 WIDTH, HEIGHT = 800, 600
