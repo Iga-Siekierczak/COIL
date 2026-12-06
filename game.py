@@ -3,22 +3,35 @@ import sys
 import random
 import os
 import json
+from design import (
+    BG_COLOR,
+    CARD_COLOR,
+    GRID_COLOR,
+    SNAKE_HEAD,
+    SNAKE_BODY,
+    FOOD_COLOR,
+    TEXT_CREAM,
+    TEXT_MUTED,
+    ACCENT_HONEY,
+    ACCENT_CORAL,
+    TITLE_COLOR,
+    BORDER_COLOR,
+    OVERLAY_COLOR,
+    OBSTACLE_COLOR,
+    OBSTACLE_HIGHLIGHT,
+    OBSTACLE_BORDER,
+    OBSTACLE_MOSS,
+    draw_board_background,
+    draw_obstacle,
+    draw_food,
+    draw_snake_segment,
+    draw_rounded_rect,
+)
 
-# --- BOARD & COLORS CONFIGURATION ---
+# --- BOARD CONFIGURATION ---
 CELL_SIZE = 25
 SCORES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "high_scores.json")
 MAX_HIGH_SCORES = 5
-BG_COLOR = (36, 42, 36)          # Deep sage green (background)
-GRID_COLOR = (43, 50, 43)        # Subtle grid lines
-SNAKE_HEAD = (163, 201, 150)     # Lighter sage green
-SNAKE_BODY = (138, 177, 125)     # Classic sage green
-FOOD_COLOR = (224, 122, 95)      # Soft coral (berry/apple)
-TEXT_CREAM = (245, 238, 220)     # Warm cream text
-ACCENT_HONEY = (233, 196, 106)   # Warm honey highlight
-OBSTACLE_COLOR = (112, 104, 94)      # Warm garden stone
-OBSTACLE_HIGHLIGHT = (142, 134, 122) # Soft stone highlight
-OBSTACLE_BORDER = (78, 72, 65)       # Stone outline
-OBSTACLE_MOSS = (106, 138, 96)       # Subtle moss accent
 
 
 def load_high_scores():
@@ -132,24 +145,6 @@ def generate_obstacles(difficulty, snake, cols, rows):
     return obstacles
 
 
-def draw_obstacle(surface, cell_x, cell_y):
-    """Draws a cosy garden stone obstacle tile."""
-    px = cell_x * CELL_SIZE
-    py = cell_y * CELL_SIZE
-
-    stone_rect = pygame.Rect(px + 2, py + 2, CELL_SIZE - 4, CELL_SIZE - 4)
-    pygame.draw.rect(surface, OBSTACLE_COLOR, stone_rect, border_radius=6)
-    pygame.draw.rect(surface, OBSTACLE_BORDER, stone_rect, width=2, border_radius=6)
-
-    # Subtle top bevel highlight
-    hi_rect = pygame.Rect(px + 5, py + 5, CELL_SIZE - 12, 4)
-    pygame.draw.rect(surface, OBSTACLE_HIGHLIGHT, hi_rect, border_radius=2)
-
-    # Deterministic tiny moss fleck on some tiles for organic garden texture
-    if (cell_x * 7 + cell_y * 13) % 3 == 0:
-        pygame.draw.circle(surface, OBSTACLE_MOSS, (px + CELL_SIZE - 7, py + CELL_SIZE - 7), 2)
-
-
 def spawn_food(snake, obstacles, cols, rows):
     """Finds a random empty grid cell for the food, avoiding snake and obstacles."""
     occupied = set(snake) | obstacles
@@ -246,38 +241,26 @@ def run_game(screen, clock, difficulty):
                 score_recorded = True
 
         # --- RENDERING ---
-        screen.fill(BG_COLOR)
-
-        # Draw subtle background grid
-        for x in range(0, width, CELL_SIZE):
-            pygame.draw.line(screen, GRID_COLOR, (x, 0), (x, height))
-        for y in range(0, height, CELL_SIZE):
-            pygame.draw.line(screen, GRID_COLOR, (0, y), (width, y))
+        draw_board_background(screen, width, height, CELL_SIZE)
 
         # Draw obstacles (garden stones)
         for obs_x, obs_y in obstacles:
-            draw_obstacle(screen, obs_x, obs_y)
+            draw_obstacle(screen, obs_x, obs_y, CELL_SIZE)
 
-        # Draw food (rounded berry)
+        # Draw food (strawberry)
         if food is not None:
-            food_rect = pygame.Rect(
-                food[0] * CELL_SIZE + 3,
-                food[1] * CELL_SIZE + 3,
-                CELL_SIZE - 6,
-                CELL_SIZE - 6
-            )
-            pygame.draw.rect(screen, FOOD_COLOR, food_rect, border_radius=8)
+            draw_food(screen, food[0], food[1], CELL_SIZE)
 
         # Draw snake segments
         for i, (seg_x, seg_y) in enumerate(snake):
-            seg_rect = pygame.Rect(
-                seg_x * CELL_SIZE + 1,
-                seg_y * CELL_SIZE + 1,
-                CELL_SIZE - 2,
-                CELL_SIZE - 2
+            draw_snake_segment(
+                screen,
+                seg_x,
+                seg_y,
+                CELL_SIZE,
+                is_head=(i == 0),
+                direction=direction,
             )
-            color = SNAKE_HEAD if i == 0 else SNAKE_BODY
-            pygame.draw.rect(screen, color, seg_rect, border_radius=6)
 
         # Draw HUD (Score & Difficulty)
         hud_text = f"Score: {score}   |   Mode: {difficulty['name']}"
@@ -287,10 +270,15 @@ def run_game(screen, clock, difficulty):
         # Draw Game Over overlay
         if game_over:
             overlay = pygame.Surface((width, height), pygame.SRCALPHA)
-            overlay.fill((20, 25, 20, 185))
+            overlay.fill(OVERLAY_COLOR)
             screen.blit(overlay, (0, 0))
 
-            over_surf = font_over.render("Game Over", True, ACCENT_HONEY)
+            card_h = 228 if is_new_top_score else 204
+            card_rect = pygame.Rect(0, 0, 460, card_h)
+            card_rect.center = (width // 2, height // 2 + 6)
+            draw_rounded_rect(screen, CARD_COLOR, card_rect, radius=24, border_color=BORDER_COLOR, border_width=2)
+
+            over_surf = font_over.render("Game Over", True, TITLE_COLOR)
             screen.blit(over_surf, over_surf.get_rect(center=(width // 2, height // 2 - 45)))
 
             final_score = font_info.render(f"Final Score: {score}", True, TEXT_CREAM)
@@ -303,9 +291,8 @@ def run_game(screen, clock, difficulty):
             else:
                 prompt_y = height // 2 + 50
 
-            prompt_surf = font_info.render("Press R to Play Again  •  ESC for Lobby", True, TEXT_CREAM)
+            prompt_surf = font_info.render("Press R to Play Again  •  ESC for Lobby", True, TEXT_MUTED)
             screen.blit(prompt_surf, prompt_surf.get_rect(center=(width // 2, prompt_y)))
 
         pygame.display.flip()
         clock.tick(speed)
-        

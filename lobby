@@ -10,29 +10,35 @@ from game import run_game, load_high_scores
 from design import (
     BG_COLOR,
     CARD_COLOR,
+    GRID_COLOR,
     TEXT_CREAM,
     TEXT_MUTED,
     ACCENT_SAGE,
     ACCENT_HONEY,
     ACCENT_CORAL,
     BUTTON_IDLE,
-    BUTTON_HOVER
+    BUTTON_HOVER,
+    SNAKE_HEAD,
+    FOOD_COLOR,
+    TITLE_COLOR,
+    BORDER_COLOR,
+    PANEL_COLOR,
+    ROW_FIRST_BG,
+    ROW_EMPTY_BG,
+    START_HOVER,
+    MUSIC_ON_HOVER,
+    SELECTED_DESC,
+    FIREFLY_COLOR,
+    CROWN_COLOR,
+    RANK_COLORS,
+    MODE_COLORS,
+    draw_rounded_rect,
+    draw_cosy_snake_art,
 )
 
 # --- CONFIGURATION ---
 WIDTH, HEIGHT = 800, 600
 FPS = 60
-
-# Color palette: "Cosy Indie" (warm, forest & cream tones)
-BG_COLOR = (36, 42, 36)          # Deep dark sage green
-CARD_COLOR = (48, 56, 48)        # Slightly lighter card surface
-TEXT_CREAM = (245, 238, 220)     # Warm cream (primary text)
-TEXT_MUTED = (176, 173, 158)     # Muted beige (subtitles & hints)
-ACCENT_SAGE = (138, 177, 125)    # Sage green (selected button)
-ACCENT_HONEY = (233, 196, 106)   # Warm honey (title & highlights)
-ACCENT_CORAL = (224, 122, 95)    # Soft coral (Start button)
-BUTTON_IDLE = (62, 72, 62)       # Idle button background
-BUTTON_HOVER = (78, 90, 78)      # Hovered button background
 
 # Difficulty presets: Name, description, and game loop speed (FPS)
 DIFFICULTIES = [
@@ -59,40 +65,15 @@ class Firefly:
             self.x = random.uniform(0, WIDTH)
 
     def draw(self, surface):
-        alpha = int(100 + 80 * math.sin(pygame.time.get_ticks() * 0.002 + self.phase))
+        alpha = int(120 + 80 * math.sin(pygame.time.get_ticks() * 0.002 + self.phase))
         glow = pygame.Surface((int(self.radius * 4), int(self.radius * 4)), pygame.SRCALPHA)
         pygame.draw.circle(
             glow,
-            (*ACCENT_HONEY, max(20, min(255, alpha))),
+            (*FIREFLY_COLOR, max(45, min(255, alpha))),
             (int(self.radius * 2), int(self.radius * 2)),
             int(self.radius)
         )
         surface.blit(glow, (self.x - self.radius * 2, self.y - self.radius * 2))
-
-
-def draw_rounded_rect(surface, color, rect, radius=14, border_color=None, border_width=0):
-    """Helper function to draw a rounded rectangle with an optional border."""
-    pygame.draw.rect(surface, color, rect, border_radius=radius)
-    if border_color and border_width > 0:
-        pygame.draw.rect(surface, border_color, rect, width=border_width, border_radius=radius)
-
-
-def draw_cosy_snake_art(surface, center_x, y):
-    """Draws a small, cute animated snake below the game title."""
-    t = pygame.time.get_ticks() * 0.004
-    segments = 7
-    for i in range(segments - 1, -1, -1):
-        offset_x = (i - segments / 2) * 18
-        offset_y = math.sin(t + i * 0.6) * 4
-        pos = (int(center_x - offset_x), int(y + offset_y))
-        radius = 11 if i == 0 else max(6, 10 - i * 0.5)
-        color = ACCENT_SAGE if i % 2 == 0 else (118, 158, 106)
-        pygame.draw.circle(surface, color, pos, int(radius))
-
-        # Eyes on the snake's head (i == 0)
-        if i == 0:
-            pygame.draw.circle(surface, BG_COLOR, (pos[0] + 4, pos[1] - 3), 2)
-            pygame.draw.circle(surface, BG_COLOR, (pos[0] + 4, pos[1] + 3), 2)
 
 
 class CosyMusicPlayer:
@@ -283,14 +264,14 @@ class CosyMusicPlayer:
 def draw_music_button(surface, rect, is_playing, is_hovered, font):
     """Draws a cosy pill-shaped music toggle button with a music note icon."""
     if is_playing:
-        bg = (74, 92, 72) if is_hovered else (64, 80, 62)
-        border = ACCENT_SAGE
-        icon_col = ACCENT_HONEY
+        bg = MUSIC_ON_HOVER if is_hovered else ACCENT_SAGE
+        border = SNAKE_HEAD
+        icon_col = TEXT_CREAM
         text_col = TEXT_CREAM
         label = "Music: ON"
     else:
         bg = BUTTON_HOVER if is_hovered else BUTTON_IDLE
-        border = ACCENT_SAGE if is_hovered else (75, 86, 75)
+        border = ACCENT_CORAL if is_hovered else BORDER_COLOR
         icon_col = TEXT_CREAM if is_hovered else TEXT_MUTED
         text_col = TEXT_CREAM if is_hovered else TEXT_MUTED
         label = "Music: OFF"
@@ -311,7 +292,7 @@ def draw_music_button(surface, rect, is_playing, is_hovered, font):
 
     # Subtle mute slash when music is off
     if not is_playing:
-        pygame.draw.line(surface, ACCENT_CORAL, (ix - 4, iy - 7), (ix + 13, iy + 8), 2)
+        pygame.draw.line(surface, FOOD_COLOR, (ix - 4, iy - 7), (ix + 13, iy + 8), 2)
 
     text_surf = font.render(label, True, text_col)
     text_rect = text_surf.get_rect(midleft=(rect.x + 42, rect.centery))
@@ -320,10 +301,10 @@ def draw_music_button(surface, rect, is_playing, is_hovered, font):
 
 def draw_leaderboard(surface, rect, scores, font_header, font_row, font_tag):
     """Draws the Top 5 high scores panel inside the lobby."""
-    draw_rounded_rect(surface, (40, 47, 40), rect, radius=18, border_color=(70, 82, 70), border_width=2)
+    draw_rounded_rect(surface, PANEL_COLOR, rect, radius=18, border_color=BORDER_COLOR, border_width=2)
 
     # Header with small golden crown icon
-    header_surf = font_header.render("TOP 5 SCORES", True, ACCENT_HONEY)
+    header_surf = font_header.render("TOP 5 SCORES", True, TITLE_COLOR)
     header_y = rect.y + 24
     total_header_w = 18 + 8 + header_surf.get_width()
     start_hx = rect.centerx - total_header_w // 2
@@ -339,26 +320,13 @@ def draw_leaderboard(surface, rect, scores, font_header, font_row, font_tag):
         (cx + 16, cy - 9),
         (cx + 16, cy),
     ]
-    pygame.draw.polygon(surface, ACCENT_HONEY, crown_pts)
+    pygame.draw.polygon(surface, CROWN_COLOR, crown_pts)
     screen_header_rect = header_surf.get_rect(midleft=(start_hx + 24, header_y))
     surface.blit(header_surf, screen_header_rect)
 
     # Subtle divider line
     div_y = rect.y + 44
-    pygame.draw.line(surface, (64, 74, 64), (rect.x + 16, div_y), (rect.right - 16, div_y), 1)
-
-    rank_colors = [
-        ACCENT_HONEY,       # #1 Gold
-        (210, 214, 204),    # #2 Warm silver
-        (216, 152, 114),    # #3 Soft bronze
-        TEXT_MUTED,         # #4
-        TEXT_MUTED,         # #5
-    ]
-    mode_colors = {
-        "Easy": ACCENT_SAGE,
-        "Medium": ACCENT_HONEY,
-        "Hard": ACCENT_CORAL,
-    }
+    pygame.draw.line(surface, BORDER_COLOR, (rect.x + 16, div_y), (rect.right - 16, div_y), 1)
 
     row_start_y = rect.y + 56
     row_h = 36
@@ -370,12 +338,12 @@ def draw_leaderboard(surface, rect, scores, font_header, font_row, font_tag):
 
         if idx < len(scores):
             entry = scores[idx]
-            row_bg = (58, 66, 54) if idx == 0 else (48, 56, 48)
-            row_border = (92, 108, 86) if idx == 0 else (60, 70, 60)
+            row_bg = ROW_FIRST_BG if idx == 0 else CARD_COLOR
+            row_border = ACCENT_CORAL if idx == 0 else BORDER_COLOR
             draw_rounded_rect(surface, row_bg, row_rect, radius=10, border_color=row_border, border_width=1)
 
             # Rank number
-            rank_surf = font_row.render(f"#{idx + 1}", True, rank_colors[idx])
+            rank_surf = font_row.render(f"#{idx + 1}", True, RANK_COLORS[idx])
             surface.blit(rank_surf, rank_surf.get_rect(midleft=(row_rect.x + 12, row_rect.centery)))
 
             # Score value
@@ -384,14 +352,14 @@ def draw_leaderboard(surface, rect, scores, font_header, font_row, font_tag):
 
             # Mode tag (right-aligned)
             mode_name = entry.get("mode", "")
-            mode_col = mode_colors.get(mode_name, TEXT_MUTED)
+            mode_col = MODE_COLORS.get(mode_name, TEXT_MUTED)
             tag_surf = font_tag.render(mode_name, True, mode_col)
             surface.blit(tag_surf, tag_surf.get_rect(midright=(row_rect.right - 12, row_rect.centery)))
         else:
-            draw_rounded_rect(surface, (44, 51, 44), row_rect, radius=10, border_color=(54, 62, 54), border_width=1)
-            rank_surf = font_row.render(f"#{idx + 1}", True, (112, 118, 108))
+            draw_rounded_rect(surface, ROW_EMPTY_BG, row_rect, radius=10, border_color=GRID_COLOR, border_width=1)
+            rank_surf = font_row.render(f"#{idx + 1}", True, TEXT_MUTED)
             surface.blit(rank_surf, rank_surf.get_rect(midleft=(row_rect.x + 12, row_rect.centery)))
-            empty_surf = font_tag.render("—", True, (112, 118, 108))
+            empty_surf = font_tag.render("—", True, TEXT_MUTED)
             surface.blit(empty_surf, empty_surf.get_rect(center=(row_rect.centerx + 10, row_rect.centery)))
 
 
@@ -476,7 +444,7 @@ def run_lobby(screen, clock, music_player=None):
 
         # Main lobby card container
         card_rect = pygame.Rect(36, 32, WIDTH - 72, HEIGHT - 64)
-        draw_rounded_rect(screen, CARD_COLOR, card_rect, radius=24, border_color=(68, 78, 68), border_width=2)
+        draw_rounded_rect(screen, CARD_COLOR, card_rect, radius=24, border_color=BORDER_COLOR, border_width=2)
 
         # Cosy music toggle button
         draw_music_button(
@@ -488,7 +456,9 @@ def run_lobby(screen, clock, music_player=None):
         )
 
         # Title and subtitle
-        title_surf = font_title.render("Cozy Snake", True, ACCENT_HONEY)
+        title_shadow = font_title.render("Cozy Snake", True, ACCENT_HONEY)
+        screen.blit(title_shadow, title_shadow.get_rect(center=(WIDTH // 2 + 2, 92)))
+        title_surf = font_title.render("Cozy Snake", True, TITLE_COLOR)
         screen.blit(title_surf, title_surf.get_rect(center=(WIDTH // 2, 90)))
 
         sub_surf = font_subtitle.render("A quiet garden adventure", True, TEXT_MUTED)
@@ -509,17 +479,17 @@ def run_lobby(screen, clock, music_player=None):
 
             if is_selected:
                 bg = ACCENT_SAGE
-                border = TEXT_CREAM
-                title_col = BG_COLOR
-                desc_col = (30, 38, 30)
+                border = SNAKE_HEAD
+                title_col = TEXT_CREAM
+                desc_col = SELECTED_DESC
             elif is_hovered:
                 bg = BUTTON_HOVER
-                border = ACCENT_SAGE
+                border = ACCENT_CORAL
                 title_col = TEXT_CREAM
                 desc_col = TEXT_MUTED
             else:
                 bg = BUTTON_IDLE
-                border = (75, 86, 75)
+                border = BORDER_COLOR
                 title_col = TEXT_CREAM
                 desc_col = TEXT_MUTED
 
@@ -534,15 +504,15 @@ def run_lobby(screen, clock, music_player=None):
             screen.blit(d_surf, d_surf.get_rect(center=(rect.centerx, rect.centery + 18)))
 
         # Full description of the currently selected difficulty
-        active_desc = font_desc.render(DIFFICULTIES[selected_idx]["desc"], True, ACCENT_HONEY)
+        active_desc = font_desc.render(DIFFICULTIES[selected_idx]["desc"], True, TITLE_COLOR)
         screen.blit(active_desc, active_desc.get_rect(center=(left_center_x, 368)))
 
         # Start Game button
         play_hover = start_rect.collidepoint(mouse_pos)
-        play_color = (238, 138, 110) if play_hover else ACCENT_CORAL
-        draw_rounded_rect(screen, play_color, start_rect, radius=20, border_color=TEXT_CREAM, border_width=2)
+        play_color = START_HOVER if play_hover else ACCENT_CORAL
+        draw_rounded_rect(screen, play_color, start_rect, radius=20, border_color=FOOD_COLOR, border_width=2)
 
-        play_surf = font_btn.render("START GAME", True, BG_COLOR)
+        play_surf = font_btn.render("START GAME", True, TEXT_CREAM)
         screen.blit(play_surf, play_surf.get_rect(center=start_rect.center))
 
         # Top 5 Leaderboard panel (right column)
