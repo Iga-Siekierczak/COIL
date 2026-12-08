@@ -4,6 +4,10 @@
     "mode": "Easy"
   },
   {
+    "score": 12,
+    "mode": "Easy"
+  },
+  {
     "score": 7,
     "mode": "Medium"
   },
@@ -14,9 +18,5 @@
   {
     "score": 3,
     "mode": "Medium"
-  },
-  {
-    "score": 1,
-    "mode": "Hard"
   }
 ]

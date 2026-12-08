@@ -298,6 +298,32 @@ def draw_music_button(surface, rect, is_playing, is_hovered, font):
     text_rect = text_surf.get_rect(midleft=(rect.x + 42, rect.centery))
     surface.blit(text_surf, text_rect)
 
+def draw_ghost_button(surface, rect, is_enabled, is_hovered, font):
+    """Draws a cosy pill-shaped toggle button for the moving ghost obstacle."""
+    if is_enabled:
+        bg = MUSIC_ON_HOVER if is_hovered else ACCENT_SAGE
+        border = SNAKE_HEAD
+        text_col = TEXT_CREAM
+        ghost_col = (140, 155, 240)
+        label = "Ghost: ON"
+    else:
+        bg = BUTTON_HOVER if is_hovered else BUTTON_IDLE
+        border = ACCENT_CORAL if is_hovered else BORDER_COLOR
+        text_col = TEXT_CREAM if is_hovered else TEXT_MUTED
+        ghost_col = TEXT_MUTED
+        label = "Ghost: OFF"
+
+    draw_rounded_rect(surface, bg, rect, radius=17, border_color=border, border_width=2)
+
+    gx = rect.x + 16
+    gy = rect.centery - 6
+    pygame.draw.circle(surface, ghost_col, (gx + 6, gy + 6), 6)
+    pygame.draw.rect(surface, ghost_col, (gx, gy + 6, 12, 6))
+    pygame.draw.circle(surface, (255, 255, 255), (gx + 4, gy + 5), 2)
+    pygame.draw.circle(surface, (255, 255, 255), (gx + 8, gy + 5), 2)
+
+    text_surf = font.render(label, True, text_col)
+    surface.blit(text_surf, text_surf.get_rect(midleft=(rect.x + 36, rect.centery)))
 
 def draw_leaderboard(surface, rect, scores, font_header, font_row, font_tag):
     """Draws the Top 5 high scores panel inside the lobby."""
@@ -380,6 +406,7 @@ def run_lobby(screen, clock, music_player=None):
     font_lb_tag = pygame.font.SysFont("verdana, sans-serif", 12)
 
     selected_idx = 1  # Default selection: Medium
+    ghost_enabled = True
     fireflies = [Firefly() for _ in range(25)]
     high_scores = load_high_scores()
 
@@ -397,7 +424,8 @@ def run_lobby(screen, clock, music_player=None):
         diff_rects.append(rect)
 
     # Start Game button rectangle
-    start_rect = pygame.Rect(left_center_x - 125, 408, 250, 58)
+    start_rect = pygame.Rect(left_center_x - 125, 392, 250, 52)
+    ghost_rect = pygame.Rect(left_center_x - 75, 454, 150, 34)
 
     # Right column: Top 5 leaderboard panel
     leaderboard_rect = pygame.Rect(502, 218, 236, 268)
@@ -424,6 +452,23 @@ def run_lobby(screen, clock, music_player=None):
                     music_player.toggle()
                 elif event.key in (pygame.K_RETURN, pygame.K_SPACE):
                     return DIFFICULTIES[selected_idx]
+                elif event.key == pygame.K_m:
+                    music_player.toggle()
+                elif event.key == pygame.K_g:
+                    ghost_enabled = not ghost_enabled
+                elif event.key in (pygame.K_RETURN, pygame.K_SPACE):
+                    return {**DIFFICULTIES[selected_idx], "ghost": ghost_enabled}
+
+            if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                if music_rect.collidepoint(mouse_pos):
+                    music_player.toggle()
+                if ghost_rect.collidepoint(mouse_pos):
+                    ghost_enabled = not ghost_enabled
+                for i, rect in enumerate(diff_rects):
+                    if rect.collidepoint(mouse_pos):
+                        selected_idx = i
+                if start_rect.collidepoint(mouse_pos):
+                    return {**DIFFICULTIES[selected_idx], "ghost": ghost_enabled}
 
             if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 if music_rect.collidepoint(mouse_pos):
@@ -514,6 +559,14 @@ def run_lobby(screen, clock, music_player=None):
 
         play_surf = font_btn.render("START GAME", True, TEXT_CREAM)
         screen.blit(play_surf, play_surf.get_rect(center=start_rect.center))
+
+        draw_ghost_button(
+            screen,
+            ghost_rect,
+            ghost_enabled,
+            ghost_rect.collidepoint(mouse_pos),
+            font_music,
+        )
 
         # Top 5 Leaderboard panel (right column)
         draw_leaderboard(screen, leaderboard_rect, high_scores, font_lb_head, font_lb_row, font_lb_tag)
