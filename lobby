@@ -450,10 +450,6 @@ def run_lobby(screen, clock, music_player=None):
                     selected_idx = (selected_idx + 1) % len(DIFFICULTIES)
                 elif event.key == pygame.K_m:
                     music_player.toggle()
-                elif event.key in (pygame.K_RETURN, pygame.K_SPACE):
-                    return DIFFICULTIES[selected_idx]
-                elif event.key == pygame.K_m:
-                    music_player.toggle()
                 elif event.key == pygame.K_g:
                     ghost_enabled = not ghost_enabled
                 elif event.key in (pygame.K_RETURN, pygame.K_SPACE):
@@ -469,15 +465,6 @@ def run_lobby(screen, clock, music_player=None):
                         selected_idx = i
                 if start_rect.collidepoint(mouse_pos):
                     return {**DIFFICULTIES[selected_idx], "ghost": ghost_enabled}
-
-            if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                if music_rect.collidepoint(mouse_pos):
-                    music_player.toggle()
-                for i, rect in enumerate(diff_rects):
-                    if rect.collidepoint(mouse_pos):
-                        selected_idx = i
-                if start_rect.collidepoint(mouse_pos):
-                    return DIFFICULTIES[selected_idx]
 
         # --- RENDERING ---
         screen.fill(BG_COLOR)
