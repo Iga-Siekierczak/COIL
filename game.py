@@ -188,9 +188,17 @@ def run_game(screen, clock, difficulty):
     ghost = Ghost(cols, rows, snake, enabled=ghost_enabled, move_delay=3)
     food = spawn_food(snake, obstacles, cols, rows, ghost)
     score = 0
+    started = False
     game_over = False
     score_recorded = False
     is_new_top_score = False
+    ignored_start_keys = {
+        pygame.K_LSHIFT, pygame.K_RSHIFT,
+        pygame.K_LCTRL, pygame.K_RCTRL,
+        pygame.K_LALT, pygame.K_RALT,
+        pygame.K_LMETA, pygame.K_RMETA,
+        pygame.K_CAPSLOCK,
+    }
 
     while True:
         # --- EVENT HANDLING ---
@@ -201,6 +209,8 @@ def run_game(screen, clock, difficulty):
 
             if event.type == pygame.KEYDOWN:
                 if not game_over:
+                    if event.key == pygame.K_ESCAPE:
+                        return  # Return to lobby
                     if event.key in (pygame.K_UP, pygame.K_w) and direction != (0, 1):
                         next_direction = (0, -1)
                     elif event.key in (pygame.K_DOWN, pygame.K_s) and direction != (0, -1):
@@ -209,8 +219,8 @@ def run_game(screen, clock, difficulty):
                         next_direction = (-1, 0)
                     elif event.key in (pygame.K_RIGHT, pygame.K_d) and direction != (-1, 0):
                         next_direction = (1, 0)
-                    elif event.key == pygame.K_ESCAPE:
-                        return  # Return to lobby
+                    if not started and event.key not in ignored_start_keys:
+                        started = True
                 else:
                     if event.key in (pygame.K_r, pygame.K_SPACE, pygame.K_RETURN):
                         return run_game(screen, clock, difficulty)  # Restart round
@@ -218,7 +228,7 @@ def run_game(screen, clock, difficulty):
                         return  # Return to lobby
 
         # --- GAME LOGIC ---
-        if not game_over:
+        if started and not game_over:
             direction = next_direction
             head_x, head_y = snake[0]
             new_head = (head_x + direction[0], head_y + direction[1])
@@ -283,6 +293,14 @@ def run_game(screen, clock, difficulty):
         hud_surf = font_hud.render(hud_text, True, TEXT_CREAM)
         screen.blit(hud_surf, (16, 12))
 
+        # Draw "waiting to start" prompt banner at the bottom
+        if not started and not game_over:
+            ready_surf = font_info.render("Press any key to start  •  ESC for Lobby", True, TITLE_COLOR)
+            banner_rect = pygame.Rect(0, 0, ready_surf.get_width() + 44, 44)
+            banner_rect.center = (width // 2, height - 46)
+            draw_rounded_rect(screen, CARD_COLOR, banner_rect, radius=22, border_color=BORDER_COLOR, border_width=2)
+            screen.blit(ready_surf, ready_surf.get_rect(center=banner_rect.center))
+
         # Draw Game Over overlay
         if game_over:
             overlay = pygame.Surface((width, height), pygame.SRCALPHA)
@@ -311,4 +329,4 @@ def run_game(screen, clock, difficulty):
             screen.blit(prompt_surf, prompt_surf.get_rect(center=(width // 2, prompt_y)))
 
         pygame.display.flip()
-        clock.tick(speed)
+        clock.tick(60 if not started else speed)
