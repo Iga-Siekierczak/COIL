@@ -3,6 +3,7 @@ import sys
 import random
 import os
 import json
+from ghost import Ghost
 from design import (
     BG_COLOR,
     CARD_COLOR,
@@ -145,9 +146,11 @@ def generate_obstacles(difficulty, snake, cols, rows):
     return obstacles
 
 
-def spawn_food(snake, obstacles, cols, rows):
+def spawn_food(snake, obstacles, cols, rows, ghost=None):
     """Finds a random empty grid cell for the food, avoiding snake and obstacles."""
     occupied = set(snake) | obstacles
+    if ghost is not None and ghost.enabled:
+        occupied.add(ghost.position)
     free_cells = [
         (x, y)
         for x in range(cols)
@@ -165,6 +168,7 @@ def run_game(screen, clock, difficulty):
     cols = width // CELL_SIZE
     rows = height // CELL_SIZE
     speed = difficulty["speed"]
+    ghost_enabled = difficulty.get("ghost", True)
 
     font_hud = pygame.font.SysFont("verdana, sans-serif", 18, bold=True)
     font_over = pygame.font.SysFont("georgia, palatino, serif", 48, bold=True)
@@ -181,7 +185,8 @@ def run_game(screen, clock, difficulty):
     next_direction = (1, 0)  # Buffer to prevent self-collision on rapid key presses
 
     obstacles = generate_obstacles(difficulty, snake, cols, rows)
-    food = spawn_food(snake, obstacles, cols, rows)
+    ghost = Ghost(cols, rows, snake, enabled=ghost_enabled, move_delay=3)
+    food = spawn_food(snake, obstacles, cols, rows, ghost)
     score = 0
     game_over = False
     score_recorded = False
@@ -228,13 +233,21 @@ def run_game(screen, clock, difficulty):
             else:
                 snake.insert(0, new_head)
 
-                if new_head == food:
-                    score += 1
-                    food = spawn_food(snake, obstacles, cols, rows)
-                    if food is None:
-                        game_over = True
+                if ghost.check_collision(snake):
+                    game_over = True
                 else:
-                    snake.pop()  # Remove tail segment if no food was eaten
+                    if new_head == food:
+                        score += 1
+                        food = spawn_food(snake, obstacles, cols, rows, ghost)
+                        if food is None:
+                            game_over = True
+                    else:
+                        snake.pop()  # Remove tail segment if no food was eaten
+
+                    if not game_over:
+                        ghost.update()
+                        if ghost.check_collision(snake):
+                            game_over = True
 
             if game_over and not score_recorded:
                 is_new_top_score = save_high_score(score, difficulty["name"])
@@ -262,6 +275,9 @@ def run_game(screen, clock, difficulty):
                 direction=direction,
             )
 
+        # Draw moving Pac-Man ghost obstacle
+        ghost.draw(screen, CELL_SIZE)
+        
         # Draw HUD (Score & Difficulty)
         hud_text = f"Score: {score}   |   Mode: {difficulty['name']}"
         hud_surf = font_hud.render(hud_text, True, TEXT_CREAM)
