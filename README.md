@@ -12,7 +12,7 @@
 * **[Agnieszka]** - Snake Movement Mechanics & Collision Logic (`snake.py`)
 * **[Agnieszka]** - Toggleable Moving Ghost Obstacle (`ghost.py`), Lobby Integration & Project Documentation
 * **[Agnieszka]** – Project Documentation (`README.md`)
-
+* **[Faraz]** - Snake Shop, Cosmetics & Strawberry Wallet (`shop.py`), Lobby Shop Integration & Wrap-Around Board Edges
 ### Project Goals
 * Create a calming, pastel-themed reinterpretation of the classic arcade game *Snake* in Python and Pygame.
 * Deliver a complete player experience featuring an interactive lobby, three difficulty levels, procedural background music, persistent high scores, and customizable gameplay modifiers.
