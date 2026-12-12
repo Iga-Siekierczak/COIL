@@ -58,6 +58,12 @@
 * **`ghost.py` (Dynamic Moving Obstacle)**
   * `Ghost` (Class): Implements an optional roaming pastel-periwinkle Pac-Man-style ghost obstacle that spawns at least 6 tiles away from the snake (`_find_safe_spawn`), moves at one-third of the snake's speed (`move_delay = 3`), detects collisions (`check_collision`), and renders with directional eyes (`draw`).
 
+  * shop.py (In-Game Shop & Customization System)
+    * SKINS, HATS & GARDENS: Defines purchasable snake skins, hats, and garden themes.
+    * load_shop_data() & save_shop_data(): Manage persistent JSON storage for berries, owned items, and equipped cosmetics.
+    * run_shop(): Handles the shop interface, item previews, purchases, and customization.
+    * connect_to_game(): Integrates equipped cosmetics into gameplay and rewards players with strawberries.
+
 ### Installation and Execution Instructions
 
 1. **Prerequisites:** Ensure **Python 3.8+** is installed on your computer.
