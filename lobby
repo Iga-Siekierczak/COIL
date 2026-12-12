@@ -35,6 +35,8 @@ from design import (
     draw_rounded_rect,
     draw_cosy_snake_art,
 )
+# Shop: snake shop screen + lobby button
+from shop import run_shop, load_shop_data, draw_shop_button, connect_to_game
 
 # --- CONFIGURATION ---
 WIDTH, HEIGHT = 800, 600
@@ -433,6 +435,10 @@ def run_lobby(screen, clock, music_player=None):
     # Music toggle button rectangle (top-right inside the lobby card)
     music_rect = pygame.Rect(602, 48, 138, 36)
 
+    # Shop: shop button (top-left inside the lobby card, mirrors the music button)
+    shop_rect = pygame.Rect(62, 48, 138, 36)
+    berries = load_shop_data()["berries"]
+
     while True:
         mouse_pos = pygame.mouse.get_pos()
 
@@ -452,6 +458,9 @@ def run_lobby(screen, clock, music_player=None):
                     music_player.toggle()
                 elif event.key == pygame.K_g:
                     ghost_enabled = not ghost_enabled
+                elif event.key == pygame.K_s:  # Shop: open the snake shop
+                    run_shop(screen, clock, fireflies)
+                    berries = load_shop_data()["berries"]
                 elif event.key in (pygame.K_RETURN, pygame.K_SPACE):
                     return {**DIFFICULTIES[selected_idx], "ghost": ghost_enabled}
 
@@ -460,6 +469,9 @@ def run_lobby(screen, clock, music_player=None):
                     music_player.toggle()
                 if ghost_rect.collidepoint(mouse_pos):
                     ghost_enabled = not ghost_enabled
+                if shop_rect.collidepoint(mouse_pos):  # Shop: open the snake shop
+                    run_shop(screen, clock, fireflies)
+                    berries = load_shop_data()["berries"]
                 for i, rect in enumerate(diff_rects):
                     if rect.collidepoint(mouse_pos):
                         selected_idx = i
@@ -486,6 +498,9 @@ def run_lobby(screen, clock, music_player=None):
             music_rect.collidepoint(mouse_pos),
             font_music,
         )
+
+        # Shop: shop button with strawberry count
+        draw_shop_button(screen, shop_rect, shop_rect.collidepoint(mouse_pos), font_music, berries)
 
         # Title and subtitle
         title_shadow = font_title.render("Cozy Snake", True, ACCENT_HONEY)
@@ -577,6 +592,7 @@ def main():
     pygame.display.set_caption("Cozy Snake")
     clock = pygame.time.Clock()
     music_player = CosyMusicPlayer()
+    run_game = connect_to_game()  # Shop: skins, hats, gardens + strawberry wallet in the game
 
     while True:
         chosen_difficulty = run_lobby(screen, clock, music_player)

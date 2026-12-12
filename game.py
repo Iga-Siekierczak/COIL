@@ -231,7 +231,7 @@ def run_game(screen, clock, difficulty):
         if started and not game_over:
             direction = next_direction
             head_x, head_y = snake[0]
-            new_head = (head_x + direction[0], head_y + direction[1])
+            new_head = ((head_x + direction[0]) % cols, (head_y + direction[1]) % rows)  # Wrap around the edges like Nokia Snake
 
             # Check wall, self, or obstacle collision
             hit_wall = not (0 <= new_head[0] < cols and 0 <= new_head[1] < rows)
